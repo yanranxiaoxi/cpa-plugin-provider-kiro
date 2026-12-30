@@ -1,10 +1,44 @@
-# Kiro · CPA 原生插件（开发版）
+[English](./README.md) | [简体中文](./README.zh-Hans.md)
 
-第三方实现，非 AWS 或 Kiro 官方产品。仅用于已获授权的账号和服务。AWS 设备授权成功不代表有权使用 Kiro 的非公开模型接口。未实测真实账号；服务端可以拒绝第三方请求。不要把授权链接、设备码或认证文件发给他人。
+# Kiro Provider
 
-## 安装与登录
+[GitHub Releases](https://github.com/yanranxiaoxi/cpa-plugin-provider-kiro/releases) · [GitLab Releases](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-kiro/-/releases)
 
-1. 使用支持原生插件的 Linux amd64 glibc 版 CPA（已在 8.1.29 和 8.1.38 做模拟集成测试）。备份认证目录；停用占用 `kiro` 或 `kiro-idc` 的其他插件。将 ZIP 内的 `provider-kiro.so` 单独放入 CPA 的插件目录，保留文件名。合并以下配置并重启 CPA：
+通过 [AWS SSO OIDC 设备授权](https://docs.aws.amazon.com/singlesignon/latest/OIDCAPIReference/API_StartDeviceAuthorization.html)将 Kiro 接入 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（CPA）。无需安装 Kiro IDE 或 CLI，无需填写 API Key，也无需开放本地回调端口。
+
+本插件非 AWS 或 Kiro 官方产品，仅供获准使用的账号接入。AWS 授权成功不代表拥有 Kiro 未公开模型、账单或推理接口的访问权限。服务端可能更改接口或拒绝第三方请求。
+
+## 选择登录方式
+
+| CPAMC 登录入口 | 账号类型 | 必需配置 |
+|---|---|---|
+| Kiro (Builder ID) | 个人 AWS Builder ID | 启用插件即可 |
+| Kiro (IAM Identity Center) | 组织管理的账号 | AWS 组织门户起始地址和 Identity Center 区域 |
+
+两个入口是不同登录方式，并非区服，共用 `kiro` 凭据类型。不支持直接使用 Google 或 GitHub 社交账号登录。插件不读取 IDE 登录缓存，也不导入刷新令牌。
+
+## 快速开始
+
+### 1. 安装
+
+请使用支持原生插件的 CPA v8 和管理面板 CPAMC。先备份配置和认证目录。将以下配置合并到现有 `plugins` 节点，重启 CPA，再到插件商店安装并启用 `provider-kiro`。
+
+```yaml
+plugins:
+  enabled: true
+  store-sources:
+    - https://cpa.registry.soraharu.com/registry.json
+```
+
+同一插件**只选一个来源**。如需切换通道，替换上面的地址即可。
+
+| 通道 | 插件源 | 支持平台 |
+|---|---|---|
+| 正式版（GitLab） | `https://cpa.registry.soraharu.com/registry.json` | Linux、macOS 12+、Windows，各支持 amd64 和 arm64 |
+| GitHub Releases | `https://cpa.registry.soraharu.com/github/registry.json` | 与正式版相同的六个平台 |
+| Nightly（GitLab） | `https://cpa.registry.soraharu.com/nightly/registry.json` | 仅 Linux amd64 |
+
+**手动安装**：按 **CPA 服务器**的系统和架构下载 ZIP，用 GitHub 的 `checksums.txt` 或 GitLab 的 `SHA256SUMS` 核对 SHA-256。只将动态库解压到插件目录，例如 `plugins/linux/amd64/provider-kiro.so`，保留原文件名。macOS 使用 `.dylib`，Windows 使用 `.dll`；Linux 需要 glibc 2.17 或更高版本，不支持 musl。合并以下配置并重启 CPA。
 
 ```yaml
 plugins:
@@ -12,22 +46,56 @@ plugins:
   configs:
     provider-kiro:
       enabled: true
-      # 仅 IAM 组织入口需要，改为你组织实际的 AWS 门户、所在区域：
       # idc_start_url: https://example.awsapps.com/start
       # idc_region: us-east-1
 ```
 
-2. 在 CPAMC → OAuth 登录中，个人 AWS Builder ID 选择 **Kiro (Builder ID)**；已配置组织的用户选择 **Kiro (IAM Identity Center)**。这两项是登录方式，不是国内和国际区。GitHub / Google 社交登录不是 Builder ID，当前不支持直接登录，也不导入 IDE 缓存或 Refresh Token。
-3. 点击本次会话生成的 AWS 验证链接，只在 AWS 页面确认自己发起的设备授权，检查账号、应用名称 CPA Kiro Provider 和权限。保持 CPAMC 打开等候轮询；无需回调端口、粘贴 URL 或手填 API Key。设备码最多保留 15 分钟，过期、重启或取消后请重新发起。若缺少可用验证链接或组织不允许设备授权，请停止并核对组织策略。
-4. 在认证文件页确认已保存，刷新模型和额度。以实际目录中的 ID 调用一个模型，先发简短请求，真实请求可能计费。建议先验证非流式，再测试流式和工具调用。若授权、模型或推理返回 403，核对订阅和服务授权，不要反复重试。
+组织账号需取消两行 `idc_…` 配置的注释，替换为真实门户和区域。`idc_start_url` 必须是类似 `https://example.awsapps.com/start` 的 HTTPS 地址，不带查询参数或片段。只使用 Builder ID 时请留空。当前组织档案管理支持 `us-east-1` 和 `eu-central-1`。
 
-## 实现与限制
+### 2. 登录账号
 
-- 两个入口共用 `kiro` 凭据类型、执行器与额度提供器。按入口、地区、身份和档案区分账号；拿不到 UID 和邮箱时使用单次登录的本地 ID，此时重复登录可能增加记录。组织需要明确档案；未返回档案时仅自动选中唯一可用项。当前组织档案管理仅覆盖 `us-east-1` 和 `eu-central-1`。
-- CPA 托管自动、单独和批量续期。应用注册密钥过期、授权撤销时需重新登录。认证目录内含令牌和 OIDC 注册信息，应限制访问和备份权限。没有后台扫描 CLI 凭据，不需要安装 Kiro 客户端或代理进程。
-- 模型按账号动态分页读取，无静态兜底。支持 Claude Messages，Chat Completions 和 Responses 由 CPA 转换；支持事件流、工具调用和结果、图片和部分推理模型。非所有采样参数、`max_tokens`、停止条件或工具选择都能透传，不能将这些参数作为消费上限。模型能力以服务端为准。
-- 额度展示套餐、有效试用和赠送积分。单次 Credits 仅在收到计量事件时上报，Token 缺失时为估算。额度接口无权限不等同于积分耗尽。上游授权及额度接口是社区观察到的行为，随时可能变更。
-- 编译与模拟验证方法见 [英文说明](README.md)。真实账号尚未验证 AWS 应用注册、实际登录、积分及付费推理。
+停用其他注册 `kiro` 或 `kiro-idc` 的插件。在 CPAMC 的 **OAuth 登录**中选择对应入口，打开验证链接，在 AWS 页面核对账号、应用名称 **CPA Kiro Provider** 和权限，**只批准自己发起的授权**。保持 CPAMC 打开，等待插件轮询 AWS；不用复制回调 URL。设备授权会话最多保留十五分钟。
+
+### 3. 验证接入
+
+在**认证文件**中确认账号已保存，刷新**额度管理**，从实时列表选择模型 ID。先发送一条简短的非流式消息，再测试流式和工具调用。真实请求可能产生费用。
+
+## 模型、积分和账号管理
+
+- 模型目录按账号动态读取，没有写死的兜底列表。插件处理 Claude Messages，将 Kiro 事件转换为流式或非流式回复，Chat Completions 和 Responses 由 CPA 转换。工具调用、图片输入和推理能力视模型而定。采样参数、`max_tokens`、停止条件及工具选择不一定透传，不能把这些参数作为消费上限。
+- 额度页可显示套餐积分及仍然有效的试用和赠送积分。单次请求仅在收到计量事件时上报 Credits。Token 计数可能为估算值。查不到额度不代表积分已用完。
+- 按登录方式、区域、身份及档案区分凭据。若上游未提供 UID 和邮箱，则使用新的本地标识，重复登录可能增加账号记录。组织账号若未直接返回档案，仅在发现唯一可用档案时自动选择。
+- CPA 支持自动、单独和批量续期。认证文件内含令牌和 OIDC 应用注册凭据，请限制认证目录和备份的访问权限，不要分享设备码或登录链接。
+
+## 排错与升级
+
+| 现象 | 处理方法 |
+|---|---|
+| 超时、取消或重启 | 重新发起设备授权。 |
+| 找不到组织档案 | 检查区域、订阅和组织策略。存在多个档案时请联系管理员确认目标档案。 |
+| 应用注册过期或授权撤销导致续期失败 | 重新登录。 |
+| 登录后收到 HTTP 403 | 停止重试，核实订阅和服务访问权限。 |
+
+升级前备份凭据和配置。手动替换动态库后重启 CPA。回退时停用插件，恢复原动态库及对应备份。不要假设其他 Kiro 插件生成的认证文件兼容本插件。
+
+## 开发与验证范围
+
+以下为 Linux 示例，需要 Go、CGO 和 C 编译器（已使用 Go 1.27.5 测试）。只有集成测试需要 Python 3。测试使用临时 CPA 进程和本地模拟服务，不连接真实 AWS 账号。
+
+```sh
+go vet ./...
+go test -race -ldflags=-linkmode=external -count=3 ./...
+mkdir -p dist
+CGO_ENABLED=1 go build -trimpath -buildmode=c-shared -ldflags '-s -w -X main.version=0.0.0-dev' -o dist/provider-kiro.so .
+export CPA_BIN=/absolute/path/to/cli-proxy-api
+python3 smoke.py
+```
+
+已使用 CPA v8.1.29 和 v8.1.38 验证模拟上游：两类登录、连续两次自动续期、单独和批量续期、凭据落盘、额度与模型查询，以及三种 API 格式的流式和非流式请求。尚未使用真实账号验证应用注册、登录、积分与付费推理。
+
+## 许可证
+
+[MIT](LICENSE)。再分发时请保留 [NOTICE](NOTICE)。C ABI 桥接代码改编自 [berry-shake/cpa-opendesign-plugin](https://github.com/berry-shake/cpa-opendesign-plugin)。
 
 ## 参考项目与致谢
 
