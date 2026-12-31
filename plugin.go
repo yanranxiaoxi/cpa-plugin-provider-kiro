@@ -193,7 +193,7 @@ func (s *service) dispatch(method string, raw []byte) (any, error) {
 		s.mu.Lock()
 		s.cfg = cfg
 		s.mu.Unlock()
-		return object{"schema_version": abi.SchemaVersion, "metadata": api.Metadata{Name: "Kiro Provider", Version: version, Author: "XiaoXi", Logo: logo, GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-kiro", ConfigFields: []api.ConfigField{{Name: "idc_start_url", Type: api.ConfigFieldTypeString, Description: "IAM Identity Center start URL"}, {Name: "idc_region", Type: api.ConfigFieldTypeString, Description: "IAM Identity Center AWS region"}}}, "capabilities": object{"auth_provider": true, "model_provider": true, "quota_provider": true, "executor": true, "executor_model_scope": "oauth", "executor_input_formats": []string{"claude"}, "executor_output_formats": []string{"claude"}}}, nil
+		return object{"schema_version": abi.SchemaVersion, "metadata": api.Metadata{Name: "Kiro Provider", Version: version, Author: "XiaoXi", Logo: logo, GitHubRepository: "https://github.com/yanranxiaoxi/cpa-plugin-provider-kiro", ConfigFields: []api.ConfigField{{Name: "idc_start_url", Type: api.ConfigFieldTypeString, Description: "IAM Identity Center start URL"}, {Name: "idc_region", Type: api.ConfigFieldTypeString, Description: "IAM Identity Center AWS region"}}}, "capabilities": object{"auth_provider": true, "model_provider": true, "quota_provider": true, "executor": true, "executor_model_scope": "oauth", "executor_input_formats": []string{"claude"}, "executor_output_formats": []string{"claude"}}}, nil
 	case abi.MethodPluginQuiesce:
 		return object{"quiesced": true}, nil
 	case abi.MethodPluginShutdown:
